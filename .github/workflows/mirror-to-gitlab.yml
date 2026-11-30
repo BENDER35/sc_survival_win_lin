@@ -1,0 +1,45 @@
+name: Mirror GitHub -> GitLab
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - '**'
+  workflow_dispatch:
+  schedule:
+    # Comprobación periódica por si un push manual en GitLab no disparó el CI.
+    - cron: '0 */6 * * *'
+
+concurrency:
+  group: mirror-to-gitlab-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    name: Push branches and tags to GitLab
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify secret
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          if [[ -z "${GITLAB_TOKEN:-}" ]]; then
+            echo "::error::Falta el secreto GITLAB_TOKEN (PAT de GitLab con write_repository)."
+            exit 1
+          fi
+
+      - name: Mirror to GitLab (safe, no force push)
+        shell: bash
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_REPO: BENDER_5000/sc_survival_win_lin.git
+        run: bash scripts/mirror.sh --to gitlab
